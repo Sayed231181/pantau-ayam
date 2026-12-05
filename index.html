@@ -334,6 +334,7 @@ function beranda(){
    ${ipKartu()}
    <div class="card"><div class="k">Populasi ayam</div><div class="v">${m.pop?nf(m.pop):'—'}</div><div class="h">Diisi di tab Rekap Panen</div></div>
    <div class="card"><div class="k">Sisa ayam</div><div class="v">${pt.sisa!=null?nf(pt.sisa):'—'}</div><div class="h">${m.pop?'Populasi − ayam mati − ayam panen':'Dari Excel, dikurangi input manual'}</div></div>
+   ${kematianKartu()}
    <div class="card"><div class="k">Pendapatan</div><div class="v">${c.pend>0?rp(c.pend):'—'}</div><div class="h">${c.manual?'Input manual':(c.exR?'Dari Excel':'Isi di tab BAGI HASIL')}</div></div>
    <div class="card"><div class="k">Pendapatan per ekor</div><div class="v">${c.pend>0&&m.pop>0?rp(c.pend/m.pop):'—'}</div><div class="h">${m.pop>0?'Pendapatan ÷ populasi ayam':'Isi populasi di tab Rekap Panen'}</div></div>
    <div class="card"><div class="k">Operasional</div><div class="v">${rp(c.op)}</div><div class="h">Total kredit di tab Laporan</div></div>
@@ -568,7 +569,7 @@ function buildSheets(all){
     pyd:[['Kandang','Periode','Tanggal','Penarikan Yed (Rp)','Keterangan']],
     um:[['Kandang','Periode','Tanggal','Nama','Jumlah (Rp)','Keterangan','Masuk ke Laporan periode']],
     amb:[['Kandang','Periode','Tanggal','Ambilan Bg Min','Ambilan Bg Mun / Bg Adi','Ambilan Abang adi','Jumlah (Rp)']]};
-  const ring=[['Kandang','Periode','Tanggal masuk','Tanggal habis panen','Umur ayam (hari)','Populasi','Ekor panen','Berat panen (kg)','Jumlah pakan (zak)','Perkiraan berat rata2 (kg)','Berat total (kg)','FCR','IP ayam','Ayam mati','Sisa ayam','Pendapatan (Rp)','Operasional (Rp)','Pajak 0,5% (Rp)','Keuntungan bersih (Rp)','Gaji Bg Min (Rp)','Gaji Bg Mun / Adi (Rp)','Gaji Abang adi (Rp)','Gaji Yed (Rp)','Saldo rek gabungan (Rp)']];
+  const ring=[['Kandang','Periode','Tanggal masuk','Tanggal habis panen','Umur ayam (hari)','Populasi','Ekor panen','Berat panen (kg)','Jumlah pakan (zak)','Perkiraan berat rata2 (kg)','Berat total (kg)','FCR','IP ayam','Ayam mati','Kematian (%)','Sisa ayam','Pendapatan (Rp)','Operasional (Rp)','Pajak 0,5% (Rp)','Keuntungan bersih (Rp)','Gaji Bg Min (Rp)','Gaji Bg Mun / Adi (Rp)','Gaji Abang adi (Rp)','Gaji Yed (Rp)','Saldo rek gabungan (Rp)']];
   const sK=K,sP=P,sMem={...mem};
   try{
     keys.forEach(k=>{
@@ -588,7 +589,7 @@ function buildSheets(all){
       m.amb.forEach(x=>S.amb.push([kk,pp,tgl(x.t),x.a1,x.a2,x.a3,x.a1+x.a2+x.a3]));
       K=kk;P=pp;mem[k]=m;
       const pt=panenTot(),c=calc();
-      ring.push([kk,pp,tgl(m.masuk),tgl(m.habis),m.masuk?umurDays(m.habis||today,m.masuk)??'':'',m.pop||'',pt.any?pt.ekor:'',pt.any?Math.round(pt.berat*10)/10:'',m.pakan||'',m.pbr||'',(pt.any||pt.pbr)?Math.round(pt.bt*10)/10:'',pt.fcr==null?'':Math.round(pt.fcr*100)/100,(()=>{const q=hitungIP();return q.ok?Math.round(q.ip):''})(),pt.any||pt.matiMan?pt.mati:'',pt.sisa==null?'':pt.sisa,c.pend||'',Math.round(c.op),Math.round(c.pajak),Math.round(c.kb),Math.round(c.gMin),Math.round(c.gMun),Math.round(c.gAdi),Math.round(c.gYed),Math.round(gs.v)]);
+      ring.push([kk,pp,tgl(m.masuk),tgl(m.habis),m.masuk?umurDays(m.habis||today,m.masuk)??'':'',m.pop||'',pt.any?pt.ekor:'',pt.any?Math.round(pt.berat*10)/10:'',m.pakan||'',m.pbr||'',(pt.any||pt.pbr)?Math.round(pt.bt*10)/10:'',pt.fcr==null?'':Math.round(pt.fcr*100)/100,(()=>{const q=hitungIP();return q.ok?Math.round(q.ip):''})(),pt.any||pt.matiMan?pt.mati:'',(()=>{const k=kematian();return k.pct==null?'':Math.round(k.pct*100)/100})(),pt.sisa==null?'':pt.sisa,c.pend||'',Math.round(c.op),Math.round(c.pajak),Math.round(c.kb),Math.round(c.gMin),Math.round(c.gMun),Math.round(c.gAdi),Math.round(c.gYed),Math.round(gs.v)]);
     });
   }finally{K=sK;P=sP;Object.keys(mem).forEach(x=>delete mem[x]);Object.assign(mem,sMem)}
   return[['Ringkasan',ring],['Laporan',S.lap],['Rekap Panen',S.rek],['Ayam Mati',S.mat],['Pendapatan',S.pdp],['Pembayaran Masuk',S.trm],['Pembayaran Keluar',S.byr],['Ambilan',S.amb],['Uang Makan',S.um],['Penarikan Yed',S.pyd]];
@@ -816,6 +817,18 @@ async function kirimSlip(forceDl,nama){
   const say=t=>{if(nama)toast(t);else{const e=$('#slMsg');if(e)e.textContent=t}};
   try{await saveFile(blob,S.file,'Kirim slip gaji',forceDl);say(forceDl?'PDF disimpan: '+S.file:'Pilih WhatsApp di menu bagikan.')}
   catch(e){if(e&&e.name==='AbortError')return;say('Gagal membuat PDF: '+(e&&e.message?e.message:'coba lagi'))}
+}
+// ---- Persentase kematian ----
+function kematian(){
+  const m=load(),pt=panenTot(),b=D.bh[key()];
+  const popEx=!(m.pop>0)&&!!(b&&b.pop>0),pop=m.pop>0?m.pop:(popEx?b.pop:0);
+  const ada=pt.any||pt.matiMan>0;
+  return{mati:pt.mati,pop,popEx,ada,pct:(ada&&pop>0)?pt.mati/pop*100:null};
+}
+function kematianKartu(){
+  const k=kematian();
+  return '<div class="card"><div class="k">Ayam mati</div><div class="v">'+(k.ada?nf(k.mati):'—')+'</div><div class="h">Excel + input manual</div></div>'+
+    '<div class="card"><div class="k">Persentase kematian</div><div class="v">'+(k.pct!=null?nf(k.pct,2)+'%':'—')+'</div><div class="h">'+(k.pct!=null?'Ayam mati ÷ populasi'+(k.popEx?' (populasi dari Excel)':''):'Isi populasi di tab Rekap Panen')+'</div></div>';
 }
 // ---- IP ayam (Indeks Performa) ----
 function hitungIP(){
